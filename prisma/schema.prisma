@@ -1,0 +1,391 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id                    String  @id @default(uuid())
+  name_or_social_reason String
+  email                 String  @unique
+  password              String
+  country               String?
+  icon                  String?
+
+  // Información de empleado
+  role             String    @default("user") // admin, manager, seller, mechanic, administrative
+  branch           String? // Sucursal asignada
+  phone            String?
+  hireDate         DateTime? // Fecha de contratación
+  salary           Decimal? // Salario base
+  commissionRate   Decimal? // Tasa de comisión (%)
+  commissionAmount Decimal? // Comisión fija por venta (ARS)
+  status           String    @default("active") // active, inactive, vacation, terminated
+
+  entity            Entity           @relation(fields: [entityId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  entityId          String
+  registers         Register[]
+  vehicles          Vehicle[]
+  sales             Sale[]
+  expenses          Expense[]
+  vehicleCosts      VehicleCost[]
+  vehicleHistory    VehicleHistory[]
+  commissionsSeller Commission[]     @relation("SellerCommissions")
+  contacts          Contact[]
+  budgets           Budget[]
+  cashMovements     CashMovement[]
+  createdAt         DateTime         @default(now())
+  deletedAt         DateTime?
+}
+
+model Entity {
+  id             String           @id @default(uuid())
+  name           String
+  type           String           @default("Own Funds")
+  country        String
+  phoneNum       String
+  email          String           @unique
+  address        String
+  users          User[]
+  registers      Register[]
+  vehicles       Vehicle[]
+  sales          Sale[]
+  expenses       Expense[]
+  vehicleCosts   VehicleCost[]
+  vehicleHistory VehicleHistory[]
+  commissions    Commission[]
+  contacts       Contact[]
+  budgets        Budget[]
+  cashBoxes      CashBox[]
+  cashMovements  CashMovement[]
+  deletedAt      DateTime?
+}
+
+model Register {
+  id               String     @id @default(uuid())
+  date             DateTime
+  register_type    String
+  detail           String
+  amount           Int
+  payment_method   String
+  installments_num Int
+  currency         String?
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  userId           String
+  entities         Entity[]
+  categories       Category[]
+  deletedAt        DateTime?
+}
+
+model Category {
+  id            String        @id @default(uuid())
+  name          String
+  subcategories Subcategory[]
+  registers     Register[]
+}
+
+//Let's see another time how subcategory and User model works...
+model Subcategory {
+  id         String   @id @default(uuid())
+  name       String
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+}
+
+model Vehicle {
+  id           String   @id @default(uuid())
+  brand        String
+  model        String
+  year         Int
+  color        String
+  vin          String?  @unique // Vehicle Identification Number
+  licensePlate String?  @unique
+  mileage      Int?
+  price        Decimal
+  costPrice    Decimal?
+  status       String   @default("available") // available, sold, reserved, maintenance
+  fuelType     String? // gasoline, diesel, electric, hybrid
+  transmission String? // manual, automatic
+  bodyType     String? // sedan, suv, pickup, coupe, etc
+  doors        Int?
+  engine       String?
+  features     String? // JSON string with array of features
+  description  String?
+  images       String? // JSON string with array of image URLs
+  branch       String? // Sucursal donde se encuentra el vehículo
+  vehicleType  String? // Tipo de vehículo: auto, camioneta, moto
+
+  // Documentación del vehículo
+  hasTitle           Boolean @default(false) // Tiene título
+  hasTarjetaVerde    Boolean @default(false) // Tiene tarjeta verde
+  hasVerificacion    Boolean @default(false) // Tiene verificación
+  hasRTO             Boolean @default(false) // Tiene RTO
+  hasManuales        Boolean @default(false) // Tiene manuales
+  hasCopiaLlaves     Boolean @default(false) // Tiene copia de llaves
+  hasFormulario08    Boolean @default(false) // Tiene formulario 08
+  procedencia        String? // Procedencia: nombre del vendedor, "Permuta de AAA123", etc.
+  otherDocumentation String? // Otra documentación relevante
+
+  entity       Entity           @relation(fields: [entityId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  entityId     String
+  createdBy    User             @relation(fields: [userId], references: [id])
+  userId       String
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  deletedAt    DateTime?
+  sales        Sale[]
+  costs        VehicleCost[]
+  history      VehicleHistory[]
+  tradeInSales Sale[]           @relation("TradeInVehicle") // Ventas donde este vehículo fue parte de permuta
+  expenses     Expense[]
+  budgets      Budget[]
+
+  totalExpenses Decimal @default(0)
+  totalCosts    Decimal @default(0)
+  totalRevenue  Decimal @default(0)
+  netProfit     Decimal @default(0)
+}
+
+model Sale {
+  id                String   @id @default(uuid())
+  vehicle           Vehicle  @relation(fields: [vehicleId], references: [id])
+  vehicleId         String
+  clientName        String
+  clientEmail       String?
+  clientPhone       String
+  clientAddress     String?
+  salePrice         Decimal
+  transferAmount    Decimal? @default(0)
+  paymentMethod     String
+  downPayment       Decimal?
+  installments      Int?
+  installmentAmount Decimal?
+  saleDate          DateTime @default(now())
+  notes             String?
+
+  // Campos para gestoría/transferencia
+  registrationOffice String? // Registro (ej: MZA 14)
+  registrationNumber String? // Número de registro
+  financingStatus    String    @default("NO") // NO, SÍ, PENDIENTE
+  outstandingAmount  Decimal? // Debe
+  outstandingDate    DateTime? // Fecha de vencimiento del debe
+  seller             String? // Vendedor (MATI, etc.)
+  verificationStatus String? // Estado de verificación
+  transferStatus     String    @default("PENDIENTE") // PENDIENTE, LISTO TÍTULO, TRANSFE RETIRADA, etc.
+  responsiblePerson  String? // Brissa, Willie, Cande, etc.
+  priority           String    @default("NORMAL") // NORMAL, URGENTE
+
+  // Permuta
+  hasTradeIn         Boolean  @default(false) // ¿Hay permuta?
+  tradeInVehicleId   String? // ID del vehículo de permuta (si ya existe en stock)
+  tradeInVehicle     Vehicle? @relation("TradeInVehicle", fields: [tradeInVehicleId], references: [id], onDelete: SetNull)
+  tradeInDescription String? // Descripción de la permuta (marca, modelo, patente)
+  tradeInValue       Decimal? // Valor de la permuta
+
+  entity      Entity       @relation(fields: [entityId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  entityId    String
+  soldBy      User         @relation(fields: [userId], references: [id])
+  userId      String
+  commissions Commission[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  deletedAt   DateTime?
+}
+
+// Modelo de Gastos Operativos
+model Expense {
+  id              String   @id @default(uuid())
+  description     String
+  amount          Decimal
+  category        String // rent, salaries, utilities, marketing, maintenance, administrative, other
+  subcategory     String? // Detalles específicos
+  expenseDate     DateTime @default(now())
+  paymentMethod   String // cash, transfer, card, check
+  branch          String? // Sucursal específica o "general"
+  vehicleId       String?
+  invoiceNumber   String?
+  notes           String?
+  isRecurring     Boolean  @default(false) // Si es un gasto recurrente mensual
+  recurringPeriod String? // monthly, quarterly, yearly
+  cashAmount      Decimal? @default(0)
+  transferAmount  Decimal? @default(0)
+  useCashBox      Boolean  @default(false)
+
+  entity        Entity         @relation(fields: [entityId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  entityId      String
+  registeredBy  User           @relation(fields: [userId], references: [id])
+  userId        String
+  vehicle       Vehicle?       @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  budget        Budget?        @relation("BudgetExpense")
+  cashMovements CashMovement[] @relation("ExpenseCashMovements")
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  deletedAt     DateTime?
+}
+
+// Modelo de Costos Directos de Vehículos
+model VehicleCost {
+  id            String   @id @default(uuid())
+  vehicle       Vehicle  @relation(fields: [vehicleId], references: [id])
+  vehicleId     String
+  costType      String // purchase, repair, documentation, transport, commission, other
+  description   String
+  amount        Decimal
+  costDate      DateTime @default(now())
+  vendor        String? // Proveedor o intermediario
+  invoiceNumber String?
+  notes         String?
+
+  entity       Entity    @relation(fields: [entityId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  entityId     String
+  registeredBy User      @relation(fields: [userId], references: [id])
+  userId       String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+}
+
+model CashBox {
+  id             String         @id @default(uuid())
+  month          Int
+  year           Int
+  openingBalance Decimal        @default(0)
+  currentBalance Decimal        @default(0)
+  entity         Entity         @relation(fields: [entityId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  entityId       String
+  movements      CashMovement[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([entityId, month, year])
+}
+
+model Budget {
+  id             String         @id @default(uuid())
+  title          String
+  description    String?
+  amount         Decimal
+  paymentMethod  String
+  useCashBox     Boolean        @default(false)
+  cashAmount     Decimal?       @default(0)
+  transferAmount Decimal?       @default(0)
+  status         String         @default("pending")
+  scheduledDate  DateTime?
+  executedAt     DateTime?
+  vehicleId      String?
+  vehicle        Vehicle?       @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  expenseId      String?        @unique
+  expense        Expense?       @relation("BudgetExpense", fields: [expenseId], references: [id], onDelete: SetNull)
+  entity         Entity         @relation(fields: [entityId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  entityId       String
+  createdBy      User           @relation(fields: [userId], references: [id])
+  userId         String
+  notes          String?
+  cashMovements  CashMovement[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  deletedAt      DateTime?
+}
+
+model CashMovement {
+  id          String   @id @default(uuid())
+  type        String
+  amount      Decimal
+  description String?
+  method      String?
+  fromCashBox Boolean  @default(false)
+  cashBox     CashBox  @relation(fields: [cashBoxId], references: [id], onDelete: Cascade)
+  cashBoxId   String
+  budget      Budget?  @relation(fields: [budgetId], references: [id], onDelete: SetNull)
+  budgetId    String?
+  expense     Expense? @relation("ExpenseCashMovements", fields: [expenseId], references: [id], onDelete: SetNull)
+  expenseId   String?
+  entity      Entity   @relation(fields: [entityId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  entityId    String
+  performedBy User     @relation(fields: [userId], references: [id])
+  userId      String
+  createdAt   DateTime @default(now())
+}
+
+// Modelo de Historial de Vehículos (para tracking completo)
+model VehicleHistory {
+  id            String   @id @default(uuid())
+  vehicle       Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  vehicleId     String
+  eventType     String // purchase, arrival, repair, sale, transfer, status_change
+  eventDate     DateTime @default(now())
+  description   String
+  previousValue String? // Valor anterior (para cambios)
+  newValue      String? // Valor nuevo
+  performedBy   User     @relation(fields: [userId], references: [id])
+  userId        String
+  entity        Entity   @relation(fields: [entityId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  entityId      String
+  createdAt     DateTime @default(now())
+}
+
+// Modelo de Comisiones de Vendedores
+model Commission {
+  id               String    @id @default(uuid())
+  sale             Sale      @relation(fields: [saleId], references: [id])
+  saleId           String
+  seller           User      @relation("SellerCommissions", fields: [sellerId], references: [id])
+  sellerId         String
+  commissionRate   Decimal // Porcentaje de comisión
+  commissionAmount Decimal // Monto calculado
+  paymentStatus    String    @default("PENDING") // PENDING, PAID
+  paymentDate      DateTime?
+  notes            String?
+
+  entity    Entity   @relation(fields: [entityId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  entityId  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Modelo de Contactos/Clientes Potenciales
+model Contact {
+  id      String  @id @default(uuid())
+  name    String
+  phone   String
+  email   String?
+  address String?
+
+  // Etiqueta/Estado del contacto
+  label String @default("seguimiento") // seguimiento, importante, proximamente, ampliacion_venta
+
+  // Tipo de contacto
+  contactType String @default("cliente_potencial") // cliente_potencial, cliente_activo, prospecto
+
+  // Vehículo de interés
+  interestVehicleLicensePlate String? // Patente del vehículo de interés
+  interestVehicleBrand        String?
+  interestVehicleModel        String?
+  interestVehicleYear         Int?
+
+  // Vehículo para permutar (opcional)
+  tradeInBrand         String?
+  tradeInModel         String?
+  tradeInYear          Int?
+  tradeInProposedPrice Decimal?
+
+  // Notas y seguimiento
+  notes            String?
+  lastContactDate  DateTime?
+  nextFollowUpDate DateTime?
+
+  // Relaciones
+  entity    Entity  @relation(fields: [entityId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  entityId  String
+  createdBy User    @relation(fields: [userId], references: [id])
+  userId    String
+  branch    String? // Sucursal asignada
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+}
